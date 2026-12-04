@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#171A1E">
+<title>Liberty Energy | Field Tester</title>
+
+<style>
+:root {
+  --background: #171A1E;
+  --panel: #252B31;
+  --panel-dark: #1C2228;
+  --border: #3A434B;
+  --blue: #168BD2;
+  --green: #64B746;
+  --orange: #F39C35;
+  --white: #FFFFFF;
+  --muted: #AAB5BF;
+  --red: #FF5C5C;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--white);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.container {
+  max-width: 700px;
+  margin: auto;
+  padding: 16px;
+}
+
+header {
+  padding: 20px 8px;
+  border-bottom: 3px solid var(--blue);
+  margin-bottom: 18px;
+}
+
+.logo {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.logo span { color: var(--blue); }
+
+.subtitle {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--muted);
+}
+
+.status {
+  margin-top: 14px;
+  color: var(--red);
+  font-weight: bold;
+}
+
+.status.connected { color: var(--green); }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 15px;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+}
+
+.reading {
+  font-size: clamp(34px, 9vw, 48px);
+  font-weight: 900;
+  margin: 12px 0;
+}
+
+.unit {
+  color: var(--muted);
+  font-size: 21px;
+}
+
+.graph {
+  width: 100%;
+  height: 150px;
+  display: block;
+  background: var(--panel-dark);
+  border-radius: 8px;
+  margin-top: 14px;
+}
+
+.percent {
+  color: var(--green);
+  font-size: 18px;
+}
+
+.progress {
+  height: 12px;
+  margin-top: 12px;
+  background: #414B54;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.progressFill {
+  width: 0;
+  height: 100%;
+  background: var(--green);
+}
+
+.buttons, .controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+button {
+  padding: 15px 8px;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.connect {
+  background: var(--blue);
+  color: white;
+}
+
+.disconnect {
+  background: #52606B;
+  color: white;
+}
+
+.controls button {
+  background: #394650;
+  color: white;
+}
+
+.log {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.small {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+  <div class="logo">
+    LIBERTY <span>ENERGY</span>
+  </div>
+
+  <div class="subtitle">
+    FIELD DIAGNOSTIC TESTER
+  </div>
+
+  <div id="status" class="status">
+    ● DISCONNECTED
+  </div>
+</header>
+
+<section class="card">
+  <div class="label">BUS VOLTAGE</div>
+
+  <div class="reading">
+    <span id="bus">--.--</span>
+    <span class="unit">V</span>
+  </div>
+
+  <canvas id="busGraph" class="graph"></canvas>
+</section>
+
+<section class="card">
+  <div class="label">PVG VOLTAGE</div>
+
+  <div class="reading">
+    <span id="pvg">--.--</span>
+    <span class="unit">V</span>
+  </div>
+
+  <canvas id="pvgGraph" class="graph"></canvas>
+</section>
+
+<section class="card">
+  <div class="label">4–20 mA LOOP</div>
+
+  <div class="reading">
+    <span id="ma">--.--</span>
+    <span class="unit">mA</span>
+  </div>
+
+  <div class="percent">
+    <span id="percent">--.-</span>% OF SPAN
+  </div>
+
+  <div class="progress">
+    <div id="progressFill" class="progressFill"></div>
+  </div>
+
+  <canvas id="maGraph" class="graph"></canvas>
+</section>
+
+<div class="buttons">
+  <button id="connectBtn" class="connect">CONNECT</button>
+  <button id="disconnectBtn" class="disconnect" disabled>
+    DISCONNECT
+  </button>
+</div>
+
+<div class="controls">
+  <button id="pauseBtn">PAUSE GRAPH</button>
+  <button id="clearBtn">CLEAR GRAPH</button>
+</div>
+
+<section class="card">
+  <div class="label">LIVE BLE DATA</div>
+  <p id="rawData" class="small">Waiting for Pico...</p>
+  <div id="log" class="log" aria-live="polite"></div>
+</section>
+
+</div>
+
+<script>
+"use strict";
+
+// Nordic UART BLE UUIDs used by the Pico firmware.
+const UART_SERVICE =
+  "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+
+const UART_TX =
+  "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+let device = null;
+let txCharacteristic = null;
+let receiveBuffer = "";
+
+const HISTORY_SECONDS = 30;
+const MAX_POINTS = 300;
+
+let graphPaused = false;
+
+let busHistory = [];
+let pvgHistory = [];
+let maHistory = [];
+
+const $ = id => document.getElementById(id);
+
+const connectBtn = $("connectBtn");
+const disconnectBtn = $("disconnectBtn");
+const pauseBtn = $("pauseBtn");
+const clearBtn = $("clearBtn");
+
+function log(message) {
+  const time = new Date().toLocaleTimeString();
+
+  $("log").textContent +=
+    "[" + time + "] " + message + "\n";
+
+  // Keep the log from growing indefinitely.
+  if ($("log").textContent.length > 6000) {
+    $("log").textContent =
+      $("log").textContent.slice(-4000);
+  }
+
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function setConnected(connected) {
+  $("status").textContent =
+    connected ? "● CONNECTED" : "● DISCONNECTED";
+
+  $("status").classList.toggle("connected", connected);
+
+  connectBtn.disabled = connected;
+  disconnectBtn.disabled = !connected;
+}
+
+function addPoint(history, value, time) {
+  history.push({ time, value });
+
+  const cutoff = time - HISTORY_SECONDS * 1000;
+
+  while (history.length && history[0].time < cutoff) {
+    history.shift();
+  }
+
+  while (history.length > MAX_POINTS) {
+    history.shift();
+  }
+}
+
+function drawGraph(canvasId, history, color) {
+  const canvas = $(canvasId);
+  const ctx = canvas.getContext("2d");
+
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+
+  if (width <= 0 || height <= 0) return;
+
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const left = 45;
+  const right = 12;
+  const top = 12;
+  const bottom = 25;
+
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+
+  if (plotWidth <= 0 || plotHeight <= 0) return;
+
+  let min = 0;
+  let max = 1;
+
+  if (history.length) {
+    const values = history.map(p => p.value);
+
+    min = Math.min(...values);
+    max = Math.max(...values);
+
+    const padding = Math.max((max - min) * 0.15, 0.1);
+
+    min -= padding;
+    max += padding;
+  }
+
+  if (max <= min) max = min + 1;
+
+  // Horizontal grid lines and scale labels.
+  ctx.strokeStyle = "#3A434B";
+  ctx.fillStyle = "#AAB5BF";
+  ctx.lineWidth = 1;
+  ctx.font = "10px Arial";
+
+  for (let i = 0; i <= 4; i++) {
+    const y = top + plotHeight * i / 4;
+
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(width - right, y);
+    ctx.stroke();
+
+    const label = max - (max - min) * i / 4;
+    ctx.fillText(label.toFixed(1), 3, y + 3);
+  }
+
+  ctx.fillText("-30s", left, height - 5);
+  ctx.fillText("NOW", width - 38, height - 5);
+
+  if (!history.length) return;
+
+  const now = history[history.length - 1].time;
+  const start = now - HISTORY_SECONDS * 1000;
+
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  history.forEach((point, index) => {
+    const x =
+      left +
+      ((point.time - start) /
+        (HISTORY_SECONDS * 1000)) * plotWidth;
+
+    const y =
+      top +
+      (1 - (point.value - min) / (max - min)) *
+      plotHeight;
+
+    if (index === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+
+  ctx.stroke();
+}
+
+function drawAllGraphs() {
+  drawGraph("busGraph", busHistory, "#168BD2");
+  drawGraph("pvgGraph", pvgHistory, "#64B746");
+  drawGraph("maGraph", maHistory, "#F39C35");
+}
+
+function updateReadings(bus, pvg, ma) {
+  bus = Number(bus);
+  pvg = Number(pvg);
+  ma = Number(ma);
+
+  if (![bus, pvg, ma].every(Number.isFinite)) return;
+
+  $("bus").textContent = bus.toFixed(2);
+  $("pvg").textContent = pvg.toFixed(2);
+  $("ma").textContent = ma.toFixed(2);
+
+  const percent =
+    Math.max(0, Math.min(100, ((ma - 4) / 16) * 100));
+
+  $("percent").textContent = percent.toFixed(1);
+  $("progressFill").style.width = percent + "%";
+
+  $("progressFill").style.background =
+    (ma < 3.6 || ma > 20.5)
+      ? "#FF5C5C"
+      : "#64B746";
+
+  if (!graphPaused) {
+    const time = Date.now();
+
+    addPoint(busHistory, bus, time);
+    addPoint(pvgHistory, pvg, time);
+    addPoint(maHistory, ma, time);
+
+    drawAllGraphs();
+  }
+}
+
+function parseLine(line) {
+  line = line.trim();
+  if (!line) return;
+
+  $("rawData").textContent = line;
+
+  // Exact output format from the existing Pico firmware:
+  // BUS: 26.20 V | PVG: 5.02 V | LOOP: 12.00 mA
+  const pattern =
+    /BUS:\s*(-?\d+(?:\.\d+)?)\s*V\s*\|\s*PVG:\s*(-?\d+(?:\.\d+)?)\s*V\s*\|\s*LOOP:\s*(-?\d+(?:\.\d+)?)\s*mA/i;
+
+  const match = line.match(pattern);
+
+  if (match) {
+    updateReadings(match[1], match[2], match[3]);
+  } else {
+    log("Unparsed: " + line);
+  }
+}
+
+function handleData(event) {
+  const decoder = new TextDecoder();
+
+  receiveBuffer += decoder.decode(event.target.value);
+
+  // Handle complete lines even when BLE packets split messages.
+  const lines = receiveBuffer.split(/\r?\n/);
+  receiveBuffer = lines.pop();
+
+  // Avoid unlimited accumulation if a newline is missing.
+  if (receiveBuffer.length > 1000) {
+    receiveBuffer = "";
+    log("Receive buffer reset.");
+  }
+
+  lines.forEach(parseLine);
+}
+
+async function connectTester() {
+  try {
+    if (!navigator.bluetooth) {
+      throw new Error(
+        "Web Bluetooth unavailable. Open your HTTPS GitHub Pages site directly in Android Chrome."
+      );
+    }
+
+    log("Opening Bluetooth device picker...");
+
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "BROCK-FI" }],
+      optionalServices: [UART_SERVICE]
+    });
+
+    device.addEventListener(
+      "gattserverdisconnected",
+      handleDisconnect
+    );
+
+    log("Connecting to " + (device.name || "Pico") + "...");
+
+    const server = await device.gatt.connect();
+
+    const service =
+      await server.getPrimaryService(UART_SERVICE);
+
+    txCharacteristic =
+      await service.getCharacteristic(UART_TX);
+
+    receiveBuffer = "";
+
+    await txCharacteristic.startNotifications();
+
+    txCharacteristic.addEventListener(
+      "characteristicvaluechanged",
+      handleData
+    );
+
+    setConnected(true);
+    log("Connected to BROCK-FIELD-TESTER");
+
+  } catch (error) {
+    setConnected(false);
+    log("ERROR: " + error.message);
+  }
+}
+
+function disconnectTester() {
+  if (device && device.gatt && device.gatt.connected) {
+    device.gatt.disconnect();
+  }
+}
+
+function handleDisconnect() {
+  setConnected(false);
+  $("rawData").textContent = "Waiting for Pico...";
+  log("Bluetooth disconnected");
+}
+
+pauseBtn.addEventListener("click", () => {
+  graphPaused = !graphPaused;
+
+  pauseBtn.textContent =
+    graphPaused ? "RESUME GRAPH" : "PAUSE GRAPH";
+});
+
+clearBtn.addEventListener("click", () => {
+  busHistory = [];
+  pvgHistory = [];
+  maHistory = [];
+
+  drawAllGraphs();
+  log("Graph history cleared");
+});
+
+connectBtn.addEventListener("click", connectTester);
+disconnectBtn.addEventListener("click", disconnectTester);
+
+window.addEventListener("resize", drawAllGraphs);
+
+setConnected(false);
+drawAllGraphs();
+</script>
+
+</body>
+</html>
