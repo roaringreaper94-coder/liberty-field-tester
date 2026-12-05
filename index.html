@@ -20,7 +20,9 @@
   --red: #FF5C5C;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
@@ -47,7 +49,9 @@ header {
   letter-spacing: 1px;
 }
 
-.logo span { color: var(--blue); }
+.logo span {
+  color: var(--blue);
+}
 
 .subtitle {
   margin-top: 6px;
@@ -62,7 +66,9 @@ header {
   font-weight: bold;
 }
 
-.status.connected { color: var(--green); }
+.status.connected {
+  color: var(--green);
+}
 
 .card {
   background: var(--panel);
@@ -118,7 +124,8 @@ header {
   background: var(--green);
 }
 
-.buttons, .controls {
+.buttons,
+.controls {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
@@ -169,11 +176,11 @@ button:disabled {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-
 </style>
 </head>
 
 <body>
+
 <div class="container">
 
 <header>
@@ -232,8 +239,13 @@ button:disabled {
 </section>
 
 <div class="buttons">
-  <button id="connectBtn" class="connect">CONNECT</button>
-  <button id="disconnectBtn" class="disconnect" disabled>
+  <button id="connectBtn" class="connect">
+    CONNECT
+  </button>
+
+  <button id="disconnectBtn"
+          class="disconnect"
+          disabled>
     DISCONNECT
   </button>
 </div>
@@ -245,7 +257,11 @@ button:disabled {
 
 <section class="card">
   <div class="label">LIVE BLE DATA</div>
-  <p id="rawData" class="small">Waiting for Pico...</p>
+
+  <p id="rawData" class="small">
+    Waiting for Pico...
+  </p>
+
   <div id="log" class="log" aria-live="polite"></div>
 </section>
 
@@ -254,7 +270,10 @@ button:disabled {
 <script>
 "use strict";
 
-// Nordic UART BLE UUIDs used by the Pico firmware.
+// ============================================================
+// BLUETOOTH
+// ============================================================
+
 const UART_SERVICE =
   "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 
@@ -265,6 +284,10 @@ let device = null;
 let txCharacteristic = null;
 let receiveBuffer = "";
 
+// ============================================================
+// GRAPH SETTINGS
+// ============================================================
+
 const HISTORY_SECONDS = 30;
 const MAX_POINTS = 300;
 
@@ -274,6 +297,10 @@ let busHistory = [];
 let pvgHistory = [];
 let maHistory = [];
 
+// ============================================================
+// ELEMENTS
+// ============================================================
+
 const $ = id => document.getElementById(id);
 
 const connectBtn = $("connectBtn");
@@ -281,13 +308,16 @@ const disconnectBtn = $("disconnectBtn");
 const pauseBtn = $("pauseBtn");
 const clearBtn = $("clearBtn");
 
+// ============================================================
+// LOGGING
+// ============================================================
+
 function log(message) {
   const time = new Date().toLocaleTimeString();
 
   $("log").textContent +=
     "[" + time + "] " + message + "\n";
 
-  // Keep the log from growing indefinitely.
   if ($("log").textContent.length > 6000) {
     $("log").textContent =
       $("log").textContent.slice(-4000);
@@ -296,22 +326,37 @@ function log(message) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
+// ============================================================
+// CONNECTION STATUS
+// ============================================================
+
 function setConnected(connected) {
   $("status").textContent =
     connected ? "● CONNECTED" : "● DISCONNECTED";
 
-  $("status").classList.toggle("connected", connected);
+  $("status").classList.toggle(
+    "connected",
+    connected
+  );
 
   connectBtn.disabled = connected;
   disconnectBtn.disabled = !connected;
 }
 
+// ============================================================
+// GRAPH HISTORY
+// ============================================================
+
 function addPoint(history, value, time) {
   history.push({ time, value });
 
-  const cutoff = time - HISTORY_SECONDS * 1000;
+  const cutoff =
+    time - HISTORY_SECONDS * 1000;
 
-  while (history.length && history[0].time < cutoff) {
+  while (
+    history.length &&
+    history[0].time < cutoff
+  ) {
     history.shift();
   }
 
@@ -319,6 +364,10 @@ function addPoint(history, value, time) {
     history.shift();
   }
 }
+
+// ============================================================
+// DRAW GRAPH
+// ============================================================
 
 function drawGraph(canvasId, history, color) {
   const canvas = $(canvasId);
@@ -356,15 +405,19 @@ function drawGraph(canvasId, history, color) {
     min = Math.min(...values);
     max = Math.max(...values);
 
-    const padding = Math.max((max - min) * 0.15, 0.1);
+    const padding =
+      Math.max((max - min) * 0.15, 0.1);
 
     min -= padding;
     max += padding;
   }
 
-  if (max <= min) max = min + 1;
+  if (max <= min) {
+    max = min + 1;
+  }
 
-  // Horizontal grid lines and scale labels.
+  // Grid and scale labels
+
   ctx.strokeStyle = "#3A434B";
   ctx.fillStyle = "#AAB5BF";
   ctx.lineWidth = 1;
@@ -378,7 +431,9 @@ function drawGraph(canvasId, history, color) {
     ctx.lineTo(width - right, y);
     ctx.stroke();
 
-    const label = max - (max - min) * i / 4;
+    const label =
+      max - (max - min) * i / 4;
+
     ctx.fillText(label.toFixed(1), 3, y + 3);
   }
 
@@ -387,8 +442,11 @@ function drawGraph(canvasId, history, color) {
 
   if (!history.length) return;
 
-  const now = history[history.length - 1].time;
-  const start = now - HISTORY_SECONDS * 1000;
+  const now =
+    history[history.length - 1].time;
+
+  const start =
+    now - HISTORY_SECONDS * 1000;
 
   ctx.beginPath();
   ctx.strokeStyle = color;
@@ -400,12 +458,14 @@ function drawGraph(canvasId, history, color) {
     const x =
       left +
       ((point.time - start) /
-        (HISTORY_SECONDS * 1000)) * plotWidth;
+        (HISTORY_SECONDS * 1000)) *
+        plotWidth;
 
     const y =
       top +
-      (1 - (point.value - min) / (max - min)) *
-      plotHeight;
+      (1 - (point.value - min) /
+        (max - min)) *
+        plotHeight;
 
     if (index === 0) {
       ctx.moveTo(x, y);
@@ -417,28 +477,64 @@ function drawGraph(canvasId, history, color) {
   ctx.stroke();
 }
 
+// ============================================================
+// UPDATE GRAPHS
+// ============================================================
+
 function drawAllGraphs() {
-  drawGraph("busGraph", busHistory, "#168BD2");
-  drawGraph("pvgGraph", pvgHistory, "#64B746");
-  drawGraph("maGraph", maHistory, "#F39C35");
+  drawGraph(
+    "busGraph",
+    busHistory,
+    "#168BD2"
+  );
+
+  drawGraph(
+    "pvgGraph",
+    pvgHistory,
+    "#64B746"
+  );
+
+  drawGraph(
+    "maGraph",
+    maHistory,
+    "#F39C35"
+  );
 }
+
+// ============================================================
+// UPDATE READINGS
+// ============================================================
 
 function updateReadings(bus, pvg, ma) {
   bus = Number(bus);
   pvg = Number(pvg);
   ma = Number(ma);
 
-  if (![bus, pvg, ma].every(Number.isFinite)) return;
+  if (![bus, pvg, ma].every(Number.isFinite)) {
+    return;
+  }
 
   $("bus").textContent = bus.toFixed(2);
   $("pvg").textContent = pvg.toFixed(2);
   $("ma").textContent = ma.toFixed(2);
 
-  const percent =
-    Math.max(0, Math.min(100, ((ma - 4) / 16) * 100));
+  // 4 mA = 0%
+  // 20 mA = 100%
 
-  $("percent").textContent = percent.toFixed(1);
-  $("progressFill").style.width = percent + "%";
+  const percent =
+    Math.max(
+      0,
+      Math.min(
+        100,
+        ((ma - 4) / 16) * 100
+      )
+    );
+
+  $("percent").textContent =
+    percent.toFixed(1);
+
+  $("progressFill").style.width =
+    percent + "%";
 
   $("progressFill").style.background =
     (ma < 3.6 || ma > 20.5)
@@ -456,36 +552,50 @@ function updateReadings(bus, pvg, ma) {
   }
 }
 
+// ============================================================
+// PARSE PICO DATA
+//
+// BUS: 26.20 V | PVG: 5.02 V | LOOP: 12.00 mA
+// ============================================================
+
 function parseLine(line) {
   line = line.trim();
+
   if (!line) return;
 
   $("rawData").textContent = line;
 
-  // Exact output format from the existing Pico firmware:
-  // BUS: 26.20 V | PVG: 5.02 V | LOOP: 12.00 mA
   const pattern =
     /BUS:\s*(-?\d+(?:\.\d+)?)\s*V\s*\|\s*PVG:\s*(-?\d+(?:\.\d+)?)\s*V\s*\|\s*LOOP:\s*(-?\d+(?:\.\d+)?)\s*mA/i;
 
   const match = line.match(pattern);
 
   if (match) {
-    updateReadings(match[1], match[2], match[3]);
+    updateReadings(
+      match[1],
+      match[2],
+      match[3]
+    );
   } else {
     log("Unparsed: " + line);
   }
 }
 
+// ============================================================
+// RECEIVE BLE DATA
+// ============================================================
+
 function handleData(event) {
   const decoder = new TextDecoder();
 
-  receiveBuffer += decoder.decode(event.target.value);
+  receiveBuffer +=
+    decoder.decode(event.target.value);
 
-  // Handle complete lines even when BLE packets split messages.
-  const lines = receiveBuffer.split(/\r?\n/);
+  const lines =
+    receiveBuffer.split(/\r?\n/);
+
   receiveBuffer = lines.pop();
 
-  // Avoid unlimited accumulation if a newline is missing.
   if (receiveBuffer.length > 1000) {
     receiveBuffer = "";
     log("Receive buffer reset.");
@@ -493,6 +603,10 @@ function handleData(event) {
 
   lines.forEach(parseLine);
 }
+
+// ============================================================
+// CONNECT TO PICO
+// ============================================================
 
 async function connectTester() {
   try {
@@ -504,25 +618,40 @@ async function connectTester() {
 
     log("Opening Bluetooth device picker...");
 
-    device = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: "BROCK-FI" }],
-      optionalServices: [UART_SERVICE]
-    });
+    device =
+      await navigator.bluetooth.requestDevice({
+        filters: [
+          { namePrefix: "BROCK-FI" }
+        ],
+
+        optionalServices: [
+          UART_SERVICE
+        ]
+      });
 
     device.addEventListener(
       "gattserverdisconnected",
       handleDisconnect
     );
 
-    log("Connecting to " + (device.name || "Pico") + "...");
+    log(
+      "Connecting to " +
+      (device.name || "Pico") +
+      "..."
+    );
 
-    const server = await device.gatt.connect();
+    const server =
+      await device.gatt.connect();
 
     const service =
-      await server.getPrimaryService(UART_SERVICE);
+      await server.getPrimaryService(
+        UART_SERVICE
+      );
 
     txCharacteristic =
-      await service.getCharacteristic(UART_TX);
+      await service.getCharacteristic(
+        UART_TX
+      );
 
     receiveBuffer = "";
 
@@ -534,32 +663,55 @@ async function connectTester() {
     );
 
     setConnected(true);
+
     log("Connected to BROCK-FIELD-TESTER");
 
   } catch (error) {
     setConnected(false);
+
     log("ERROR: " + error.message);
   }
 }
 
+// ============================================================
+// DISCONNECT
+// ============================================================
+
 function disconnectTester() {
-  if (device && device.gatt && device.gatt.connected) {
+  if (
+    device &&
+    device.gatt &&
+    device.gatt.connected
+  ) {
     device.gatt.disconnect();
   }
 }
 
 function handleDisconnect() {
   setConnected(false);
-  $("rawData").textContent = "Waiting for Pico...";
+
+  $("rawData").textContent =
+    "Waiting for Pico...";
+
   log("Bluetooth disconnected");
 }
+
+// ============================================================
+// PAUSE GRAPH
+// ============================================================
 
 pauseBtn.addEventListener("click", () => {
   graphPaused = !graphPaused;
 
   pauseBtn.textContent =
-    graphPaused ? "RESUME GRAPH" : "PAUSE GRAPH";
+    graphPaused
+      ? "RESUME GRAPH"
+      : "PAUSE GRAPH";
 });
+
+// ============================================================
+// CLEAR GRAPH
+// ============================================================
 
 clearBtn.addEventListener("click", () => {
   busHistory = [];
@@ -567,17 +719,32 @@ clearBtn.addEventListener("click", () => {
   maHistory = [];
 
   drawAllGraphs();
+
   log("Graph history cleared");
 });
 
-connectBtn.addEventListener("click", connectTester);
-disconnectBtn.addEventListener("click", disconnectTester);
+// ============================================================
+// BUTTON EVENTS
+// ============================================================
 
-window.addEventListener("resize", drawAllGraphs);
+connectBtn.addEventListener(
+  "click",
+  connectTester
+);
+
+disconnectBtn.addEventListener(
+  "click",
+  disconnectTester
+);
+
+window.addEventListener(
+  "resize",
+  drawAllGraphs
+);
 
 setConnected(false);
 drawAllGraphs();
-</script>
 
+</script>
 </body>
 </html>
